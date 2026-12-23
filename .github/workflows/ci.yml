@@ -1,0 +1,105 @@
+name: Application CI
+
+# Workflow consumidor: no contiene logica, solo invoca a los productores del
+# framework y aporta los parametros propios de esta aplicacion.
+#
+# El check requerido en la proteccion de main es `gates`: consolida los cuatro
+# controles y es el unico que decide el bloqueo.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-ci.yml@v1
+    permissions:
+      contents: read
+    with:
+      runtime: python
+      runtime-version: '3.12'
+      working-directory: '.'
+      # Los dos ficheros, no solo el de desarrollo: asi el log del job deja
+      # constancia de que el runtime instalado es exactamente el de la imagen.
+      install-command: 'pip install -r requirements.txt -r requirements-dev.txt'
+      lint-command: 'ruff check . && ruff format --check .'
+      typecheck-command: 'mypy'
+      # Python no compila, pero compileall recorre todos los modulos y falla ante
+      # un error de sintaxis en uno que ninguna prueba importe.
+      build-command: 'python -m compileall -q src'
+      test-unit-command: 'pytest tests/unit'
+      test-integration-command: 'pytest tests/integration'
+      coverage-command: 'pytest --cov=src --cov-report=json:coverage/coverage.json tests'
+      # coverage.py escribe `totals.percent_covered`, no el `total.lines.pct` de
+      # Istanbul. El framework acepta los dos formatos desde que soporta Python.
+      coverage-path: 'coverage/coverage.json'
+      min-coverage: 80
+      timeout-minutes: 15
+
+  sast:
+    name: SAST
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-sast.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    with:
+      language: python
+      source-path: '.'
+      # Python es interpretado: CodeQL no necesita construir nada. Con
+      # build-mode none el productor ademas se salta su setup de runtime.
+      build-mode: none
+      queries: security-extended
+      upload-sarif: true
+
+  sca:
+    name: SCA
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-sca.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      scan-path: '.'
+      severity-threshold: 'CRITICAL,HIGH,MEDIUM'
+      ignore-unfixed: true
+      # requirements-dev.txt no entra en la imagen, asi que una vulnerabilidad en
+      # pytest o mypy no es explotable en produccion. Se excluye del umbral
+      # bloqueante por la misma razon que en el consumidor de Node.
+      include-dev-dependencies: false
+      upload-sarif: true
+
+  secrets:
+    name: Secret scanning
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-secrets.yml@v1
+    permissions:
+      contents: read
+    with:
+      scan-mode: auto
+      redact: true
+
+  gates:
+    name: Security gates
+    # always() para que el gate emita su veredicto aunque un control falle:
+    # un control caido debe reportarse como control no superado, no desaparecer.
+    if: always()
+    needs: [ci, sast, sca, secrets]
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-security-gates.yml@v1
+    permissions:
+      contents: read
+      actions: read
+    with:
+      exceptions-path: .security/exceptions.yml
+      ci-status: ${{ needs.ci.result }}
+      sast-status: ${{ needs.sast.result }}
+      sca-status: ${{ needs.sca.result }}
+      secrets-status: ${{ needs.secrets.result }}
+      fail-build: true

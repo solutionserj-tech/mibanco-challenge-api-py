@@ -1,0 +1,110 @@
+name: Application CD
+
+# Workflow consumidor de entrega continua. Solo aporta parametros: toda la
+# logica vive en el framework.
+#
+# Los datos de Azure NO estan escritos aqui. Se leen de variables y secretos del
+# repositorio; ver README.md para la lista exacta y como crearlos.
+#
+# Comparte infraestructura con mibanco-challenge-api: el mismo registro, el mismo
+# cluster y el mismo namespace. Lo que NO comparte es la identidad federada, que
+# va atada al repositorio por el `subject` del token, ni el nombre de la imagen y
+# del Deployment, que tienen que ser distintos para convivir en ese namespace.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip-ci:
+        description: Omitir las pruebas (la imagen se reconstruye igual)
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  # cancel-in-progress: false a proposito. Cancelar un despliegue a mitad de
+  # rollout dejaria el Deployment en un estado intermedio.
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+jobs:
+  release:
+    name: Release
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-release.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    with:
+      # --- CI ---
+      skip-ci: ${{ inputs.skip-ci == true }}
+      runtime: python
+      runtime-version: '3.12'
+      install-command: 'pip install -r requirements.txt -r requirements-dev.txt'
+      lint-command: 'ruff check . && ruff format --check .'
+      typecheck-command: 'mypy'
+      build-command: 'python -m compileall -q src'
+      test-unit-command: 'pytest tests/unit'
+      test-integration-command: 'pytest tests/integration'
+      coverage-command: 'pytest --cov=src --cov-report=json:coverage/coverage.json tests'
+      coverage-path: 'coverage/coverage.json'
+      min-coverage: 80
+
+      # --- Imagen ---
+      context: '.'
+      dockerfile: Dockerfile
+      image-name: mibanco-api-py
+      # image-tag vacio => el framework usa el commit SHA del run.
+      app-version: '1.0.0'
+      scan-severity: 'CRITICAL,HIGH,MEDIUM'
+      fail-on-image-findings: true
+      exceptions-path: .security/exceptions.yml
+
+      # Arranca la imagen recien construida y comprueba que responde, que no
+      # corre como root y que la raiz devuelve el texto exigido.
+      smoke-image: true
+      smoke-container-port: '3000'
+      smoke-env: |
+        SERVICE_NAME=mibanco-challenge-api-py
+
+      # --- ACR ---
+      acr-name: ${{ vars.ACR_NAME }}
+
+      # --- AKS ---
+      environment: ${{ vars.DEPLOY_ENVIRONMENT }}
+      aks-cluster: ${{ vars.AKS_CLUSTER }}
+      resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+      namespace: ${{ vars.AKS_NAMESPACE }}
+      deployment-name: mibanco-api-py
+      container-name: mibanco-api-py
+      service-name: mibanco-api-py
+      service-port: '80'
+
+      # Los manifiestos de Kubernetes los aporta el framework: este repositorio
+      # no mantiene YAML de k8s. El endurecimiento (runAsNonRoot, seccomp,
+      # drop ALL, readOnlyRootFilesystem, sondas) vive en la plantilla del
+      # framework y no es editable desde aqui, que es justamente el objetivo.
+      manifests-source: framework
+      app-name: mibanco-api-py
+      container-port: '3000'
+      replicas: '2'
+      component: api
+      part-of: mibanco-challenge
+      extra-env: |
+        SERVICE_NAME=mibanco-challenge-api-py
+
+      health-path: /health
+      root-path: /
+      expected-root-body: 'Hola Mibanco Challenge'
+      rollout-timeout: 180s
+      rollback-on-failure: true
+    secrets:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

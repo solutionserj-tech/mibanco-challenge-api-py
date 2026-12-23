@@ -1,0 +1,59 @@
+name: Application Rollback
+
+# Rollback manual y explicito. Nunca se dispara solo: requiere que una persona
+# lo lance, indique el objetivo y justifique el motivo. Pasa por el mismo
+# Environment protegido que el despliegue, de modo que tambien se aprueba.
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Motivo del rollback (queda en la evidencia y en el Deployment)
+        type: string
+        required: true
+      target-revision:
+        description: Revision de kubectl rollout history. Vacio = revision anterior
+        type: string
+        required: false
+        default: ''
+      target-image-ref:
+        description: Imagen anterior por digest (registro/repo@sha256:...). Tiene prioridad
+        type: string
+        required: false
+        default: ''
+
+concurrency:
+  group: cd-refs/heads/main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  rollback:
+    name: Rollback
+    uses: solutionserj-tech/devops-azure-framework/.github/workflows/reusable-aks-rollback.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: ${{ vars.DEPLOY_ENVIRONMENT }}
+      aks-cluster: ${{ vars.AKS_CLUSTER }}
+      resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+      namespace: ${{ vars.AKS_NAMESPACE }}
+      deployment-name: mibanco-api-py
+      container-name: mibanco-api-py
+      service-name: mibanco-api-py
+      service-port: '80'
+      target-revision: ${{ inputs.target-revision }}
+      target-image-ref: ${{ inputs.target-image-ref }}
+      reason: ${{ inputs.reason }}
+      health-path: /health
+      root-path: /
+      expected-root-body: 'Hola Mibanco Challenge'
+      rollout-timeout: 180s
+    secrets:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

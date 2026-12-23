@@ -1,0 +1,24 @@
+# Todo lo que no necesita el build. Un contexto pequeno no es cosmetica: cada
+# fichero que entra es un fichero que el escaner de imagen tiene que mirar.
+.git
+.github
+.venv
+venv
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+.ruff_cache
+coverage
+.coverage
+htmlcov
+tests
+docs
+postman
+README.md
+.security
+.gitignore
+.gitattributes
+.dockerignore

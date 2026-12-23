@@ -1,0 +1,32 @@
+# Dependencias de desarrollo y CI, con version exacta. NO entran en la imagen:
+# el Dockerfile instala solo requirements.txt, de modo que pytest, mypy y ruff no
+# viajan al runtime ni aparecen en el escaneo de la imagen.
+#
+# Generado con pip freeze sobre el mismo venv, restando lo que ya esta en
+# requirements.txt. Incluye transitivas a proposito, por la misma razon que alli.
+#
+# Las herramientas directas son ruff (lint y formato), mypy (tipos), pytest,
+# pytest-cov y httpx2, que es lo que usa TestClient de Starlette para hablar con
+# la aplicacion sin abrir un puerto. Es httpx2 y no httpx porque Starlette avisa
+# de que el primero esta deprecado; con httpx la suite pasa pero deja un
+# DeprecationWarning en cada ejecucion de CI.
+
+Pygments==2.21.1
+ast_serialize==0.13.1
+certifi==2026.11.20
+colorama==0.4.6
+coverage==7.18.0
+httpcore2==2.18.1
+httpcore==1.0.9
+httpx2==2.18.1
+iniconfig==2.3.1
+librt==0.17.0
+mypy==2.5.0
+mypy_extensions==1.2.0
+packaging==26.4
+pathspec==1.1.1
+pluggy==1.7.0
+pytest-cov==7.1.0
+pytest==9.2.0
+ruff==0.17.8
+truststore==0.10.5

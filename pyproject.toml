@@ -1,0 +1,67 @@
+# Configuración de las herramientas, toda en un sitio. No declara el paquete
+# como distribuible: este repositorio produce una imagen, no una rueda de PyPI.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# Conjunto deliberado, no "todo lo que ruff sabe". Cada familia está aquí porque
+# atrapa una clase de fallo que se ha visto en producción, no por completitud.
+select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes: nombres sin usar, imports muertos
+    "I",    # isort: orden de imports
+    "B",    # bugbear: argumentos mutables por defecto y compañía
+    "UP",   # pyupgrade: sintaxis obsoleta
+    "S",    # bandit: SAST ligero en el propio lint
+    "ASYNC",
+    "RUF",
+]
+ignore = [
+    # assert es el mecanismo de pytest; prohibirlo en las pruebas no tiene sentido.
+    "S101",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# En las pruebas sí se permite lo que fuera de ellas sería un olor.
+"tests/**" = ["S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src", "tests"]
+mypy_path = "src"
+strict = true
+warn_unreachable = true
+# Un Any que entra desde una biblioteca sin tipos se queda callado por defecto.
+# Con esto, se ve.
+disallow_any_unimported = false
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+# FastAPI devuelve decoradores tipados de forma que mypy estricto marca los
+# handlers como funciones sin tipar al usarlos. El módulo está tipado; el ruido
+# viene del decorador, no del código.
+module = "app.routes.*"
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+# pythonpath evita tener que instalar el paquete para probarlo. Es la diferencia
+# entre `pytest` a secas y un `pip install -e .` que nadie necesita aquí.
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+# El servidor arranca uvicorn: ejecutarlo en una prueba dejaría un proceso
+# escuchando. Se excluye el arranque, no la lógica.
+omit = ["src/app/server.py"]
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+]

@@ -1,0 +1,20 @@
+# Entorno e instalaciones locales
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Caches de herramientas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Cobertura y reportes
+coverage/
+.coverage
+.coverage.*
+htmlcov/
+
+# Artefactos de CI que no se versionan
+.artifacts/
+*.tar

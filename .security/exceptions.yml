@@ -1,0 +1,20 @@
+# Excepciones de seguridad de ESTE repositorio. El framework define los umbrales
+# en policies/security-policy.yml y no se editan desde aqui: si hace falta
+# desviarse, se registra una excepcion con caducidad.
+#
+# Toda excepcion exige identificador, control, hallazgo, justificacion,
+# responsable y fecha de caducidad. Una excepcion sin caducidad es una politica
+# nueva disfrazada, y el motor de gates la rechaza.
+#
+# Formato:
+#   exceptions:
+#     - id: EXC-001
+#       control: sca                  # sast | sca | secrets | image
+#       identifier: "CVE-2026-00000"  # regla o CVE exacto
+#       scope: "paquete@version"      # opcional, acota el alcance
+#       justification: "Por que no se corrige ahora y que lo mitiga."
+#       owner: "@usuario"
+#       expires: "2027-01-31"
+#
+# Vacia a proposito: hoy ningun control de este repositorio necesita excepcion.
+exceptions: []

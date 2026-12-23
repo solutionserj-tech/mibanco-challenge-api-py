@@ -1,0 +1,31 @@
+# Dependencias de ejecucion, con version exacta.
+#
+# Generado con pip freeze sobre un venv limpio, no escrito a mano: lo que esta
+# aqui es el arbol completo ya resuelto, transitivas incluidas. Sin eso, "pip
+# install -r" no es determinista y dos builds del mismo commit pueden traer
+# bibliotecas distintas.
+#
+# uvicorn va SIN el extra [standard] a proposito. Ese extra arrastra watchfiles,
+# websockets, httptools y python-dotenv, que sirven para recarga en caliente y
+# websockets: nada que este servicio use. Son cuatro dependencias nativas menos
+# que el escaner de imagen tiene que mirar, y la correccion real es no traerlas,
+# no exceptuar sus hallazgos.
+#
+# Para regenerarlo:
+#   python -m venv .venv && .venv/bin/pip install fastapi uvicorn
+#   .venv/bin/pip freeze | sort > requirements.txt
+
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+fastapi==0.168.4
+h11==0.16.0
+idna==3.22
+opentelemetry-api==1.46.2
+pydantic==2.14.4
+pydantic_core==2.50.5
+starlette==1.11.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn==0.58.0
