@@ -34,15 +34,38 @@ push a main ──► .github/workflows/cd.yml ──► reusable-release.yml
 manual ───────► .github/workflows/rollback.yml ──► reusable-aks-rollback.yml
 ```
 
+### El perfil declarativo
+
+La **forma** de la aplicación —cómo se construye, qué expone, qué recursos pide, qué
+comprobaciones pasa— vive en [`.github/framework.yml`](.github/framework.yml), no en el `with:`
+de `cd.yml`. El framework lo lee, lo valida entero y falla antes de construir nada si algo no
+cuadra: un `replicas: 0`, una ruta de salud sin barra inicial o una errata en un nombre de clave.
+
+Antes eran 37 inputs sueltos en `cd.yml`, donde `workflow_call` solo podía comprobar tipo y
+obligatoriedad. Ahora son 8, y los ocho que quedan son coordenadas de despliegue —registro,
+clúster, grupo de recursos, namespace, environment— que cambian por entorno y no por aplicación,
+y que salen de variables del repositorio.
+
+El perfil de este repositorio es **más largo que el del consumidor de Node**, y no por descuido: el
+framework no asume una cadena de herramientas de Python, así que aquí se declaran los siete comandos
+—`install`, `lint`, `typecheck`, `build`, `test-unit`, `test-integration`, `coverage`— que en Node
+salen por defecto. Esa diferencia es la que mide cuánto del runtime de Python es realmente del
+framework y cuánto sigue siendo de cada consumidor.
+
+La referencia de las 48 claves está en el framework:
+`.github/actions/resolve-profile/README.md`.
+
 ### De qué versión del framework depende
 
 Los workflows se invocan con `@v1`, un **tag móvil** que el framework reapunta al último `v1.x.y`
 estable. Se resuelve al arrancar el workflow.
 
-> **Este repositorio necesita que `v1` incluya el soporte de `runtime: python`.** Hasta que el tag se
-> mueva a una versión que lo traiga, el job `CI` falla con
-> `runtime 'python' no soportado`. No basta con mergear el cambio en el framework: en ese repositorio,
-> mergear a `main` no entrega nada; lo que publica es mover el tag.
+> **Este repositorio necesita dos cosas de `v1`.** La primera, el soporte de `runtime: python`: sin
+> él, el job `CI` falla con `runtime 'python' no soportado`. La segunda, el input `profile` de
+> `reusable-release.yml`: hasta que el tag lo traiga, el CD falla al arrancar con un input
+> desconocido, porque `cd.yml` ya no escribe la forma de la aplicación. En los dos casos vale lo
+> mismo: no basta con mergear el cambio en el framework; en ese repositorio, mergear a `main` no
+> entrega nada, lo que publica es mover el tag.
 
 ## 2. Prerrequisitos
 
@@ -120,7 +143,7 @@ curl -s http://127.0.0.1:3081/; echo
 ```
 
 Estas dos comprobaciones las hace ya el pipeline sobre la imagen recién construida
-(`smoke-image: true` en [`cd.yml`](.github/workflows/cd.yml)), incluido que el contenedor no corra
+(`checks.smoke.enabled` en [`.github/framework.yml`](.github/framework.yml)), incluido que el contenedor no corra
 como root.
 
 ## 4. Decisiones de la aplicación

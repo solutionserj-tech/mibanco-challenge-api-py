@@ -1,0 +1,95 @@
+# Perfil declarativo del framework.
+#
+# Esto es LA FORMA de la aplicacion: como se construye, que expone, que
+# recursos pide y que comprobaciones pasa. Antes vivia como 37 inputs sueltos
+# en el `with:` de cd.yml, donde `workflow_call` solo podia comprobar tipo y
+# obligatoriedad. Aqui se valida entero —rangos, rutas, cantidades de
+# Kubernetes, coherencia entre claves— antes de construir nada.
+#
+# Lo que NO esta aqui son las coordenadas de despliegue: el registro, el
+# cluster, el grupo de recursos, el namespace y el environment que aprueba.
+# Esas cambian por entorno y no por aplicacion, siguen en `cd.yml` y salen de
+# `vars` del repositorio.
+#
+# Comparte infraestructura con mibanco-challenge-api —mismo registro, mismo
+# cluster, mismo namespace— pero no el nombre de la imagen ni el del
+# Deployment, que tienen que ser distintos para convivir ahi.
+#
+# La referencia completa esta en el README de la composite del framework:
+# .github/actions/resolve-profile/README.md
+
+version: 1
+
+app:
+  name: mibanco-api-py
+  component: api
+  part-of: mibanco-challenge
+  # Se hornea en la imagen y es lo que /health informa en `version`.
+  version: '1.0.0'
+
+# A diferencia del consumidor de Node, aqui ningun comando sale por defecto:
+# el framework no asume una cadena de herramientas de Python, asi que este
+# repositorio declara la suya entera. Es la diferencia honesta entre los dos
+# perfiles, y la razon por la que el de Python es mas largo.
+runtime:
+  kind: python
+  version: '3.12'
+  commands:
+    install: 'pip install -r requirements.txt -r requirements-dev.txt'
+    lint: 'ruff check . && ruff format --check .'
+    typecheck: 'mypy'
+    build: 'python -m compileall -q src'
+    test-unit: 'pytest tests/unit'
+    test-integration: 'pytest tests/integration'
+    coverage: 'pytest --cov=src --cov-report=json:coverage/coverage.json tests'
+  coverage-path: 'coverage/coverage.json'
+
+image:
+  context: '.'
+  dockerfile: Dockerfile
+  name: mibanco-api-py
+
+service:
+  container-port: 3000
+  name: mibanco-api-py
+  port: 80
+  health-path: /health
+  root-path: /
+  expected-root-body: Hola Mibanco Challenge
+
+resources:
+  replicas: 2
+
+deployment:
+  container-name: mibanco-api-py
+  # Los manifiestos los aporta el framework: este repositorio no mantiene YAML
+  # de k8s. El endurecimiento (runAsNonRoot, seccomp, drop ALL,
+  # readOnlyRootFilesystem, sondas) vive en la plantilla del framework y no es
+  # editable desde aqui, que es justamente el objetivo.
+  manifests-source: framework
+  rollout-timeout: 180s
+  rollback-on-failure: true
+  env:
+    SERVICE_NAME: mibanco-challenge-api-py
+
+checks:
+  min-coverage: 80
+  exceptions-path: .security/exceptions.yml
+
+  # Arranca la imagen recien construida y comprueba que responde, que no corre
+  # como root y que la raiz devuelve el texto exigido. El puerto no se repite:
+  # se deriva de service.container-port, porque es la misma imagen.
+  smoke:
+    enabled: true
+    env:
+      SERVICE_NAME: mibanco-challenge-api-py
+
+  # Baseline pasivo de OWASP ZAP contra esta misma imagen, antes de publicarla,
+  # de modo que un hallazgo impide que salga. ZAP corre con -I y no decide; el
+  # umbral lo aplica el gate del framework, que para DAST bloquea desde `low`.
+  dast:
+    enabled: true
+
+  image-scan:
+    severity: CRITICAL,HIGH,MEDIUM
+    fail-on-findings: true
