@@ -41,6 +41,24 @@ def test_una_ruta_inexistente_devuelve_404_con_cuerpo_json() -> None:
     assert response.json() == {"error": "not_found", "path": "/no-existe"}
 
 
+def test_las_tres_cabeceras_de_seguridad_que_el_gate_de_dast_exige() -> None:
+    response = CLIENT.get("/health")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_esas_cabeceras_estan_tambien_en_una_respuesta_de_error() -> None:
+    # ZAP recorre la aplicacion y evalua lo que encuentra, incluidos los 404 de
+    # /robots.txt y /sitemap.xml. Si las cabeceras solo cubrieran las rutas
+    # felices, el escaneo seguiria bloqueando el release.
+    response = CLIENT.get("/no-existe")
+    assert response.status_code == 404
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["cache-control"] == "no-store"
+
+
 def test_no_se_publica_el_esquema_openapi() -> None:
     # docs_url y openapi_url estan desactivados a proposito: este servicio no
     # necesita interfaz de exploracion y publicarla regala informacion.
