@@ -73,6 +73,13 @@ jobs:
       smoke-env: |
         SERVICE_NAME=mibanco-challenge-api-py
 
+      # Escaneo dinamico: el baseline pasivo de OWASP ZAP contra esta misma
+      # imagen, antes de publicarla, de modo que un hallazgo impide que salga.
+      # Reutiliza los inputs smoke-* de arriba para levantarla: no hay
+      # configuracion de arranque nueva. ZAP corre con -I y no decide; el umbral
+      # lo aplica el gate del framework, que para DAST bloquea desde `low`.
+      dast: true
+
       # --- ACR ---
       acr-name: ${{ vars.ACR_NAME }}
 

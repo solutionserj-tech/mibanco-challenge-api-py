@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, Request
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.config import AppConfig, load_config
@@ -24,6 +26,26 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+
+    # Cabeceras de seguridad. Un middleware y no un parametro de cada ruta para
+    # que cubra tambien los 404 y los 500: ZAP recorre la aplicacion y evalua lo
+    # que encuentra, incluidos /robots.txt y /sitemap.xml, que aqui son 404.
+    # Son exactamente las tres que el baseline pasivo de OWASP ZAP echa en falta
+    # -el framework lo ejecuta en el CD y su gate bloquea desde `low`-, y
+    # ninguna cuesta nada en una API que no sirve HTML:
+    #   nosniff       el navegador no adivina el tipo de contenido.
+    #   same-origin   otro origen no puede incrustar la respuesta.
+    #   no-store      ningun intermediario guarda una respuesta que, en /health,
+    #                 cambia en cada peticion.
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     app.include_router(root_router(cfg))
     app.include_router(health_router(cfg))
