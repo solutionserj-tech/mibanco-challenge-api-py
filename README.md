@@ -38,7 +38,7 @@ manual ───────► .github/workflows/rollback.yml ──► reusabl
 
 La **forma** de la aplicación —cómo se construye, qué expone, qué recursos pide, qué
 comprobaciones pasa— vive en [`.github/framework.yml`](.github/framework.yml), no en el `with:`
-de `cd.yml`. El framework lo lee, lo valida entero y falla antes de construir nada si algo no
+de `cd.yml` ni en el de `ci.yml`. El framework lo lee, lo valida entero y falla antes de construir nada si algo no
 cuadra: un `replicas: 0`, una ruta de salud sin barra inicial o una errata en un nombre de clave.
 
 Antes eran 37 inputs sueltos en `cd.yml`, donde `workflow_call` solo podía comprobar tipo y
@@ -51,6 +51,13 @@ framework no asume una cadena de herramientas de Python, así que aquí se decla
 —`install`, `lint`, `typecheck`, `build`, `test-unit`, `test-integration`, `coverage`— que en Node
 salen por defecto. Esa diferencia es la que mide cuánto del runtime de Python es realmente del
 framework y cuánto sigue siendo de cada consumidor.
+
+El perfil lo leen **las dos rutas**: el despliegue, a través de `cd.yml`, y el pull request, a
+través de `ci.yml`. Esa es la razón de que el `with:` de `ci.yml` se quedara en dos líneas: el
+runtime, su versión, los siete comandos, la ruta de cobertura y el umbral estaban escritos **dos
+veces en este repositorio**, con las cadenas copiadas y nada que las mantuviera en sintonía.
+Cambiar `pytest tests/unit` en uno y no en el otro dejaba el PR probando una cosa y el despliegue
+construyendo otra, los dos en verde.
 
 La referencia de las 48 claves está en el framework:
 `.github/actions/resolve-profile/README.md`.
@@ -126,8 +133,11 @@ pytest tests/integration                 # 4 pruebas sobre la app HTTP real
 pytest --cov=src --cov-report=json:coverage/coverage.json tests
 ```
 
-Los comandos son **exactamente** los que `ci.yml` pasa al framework. No hay un segundo juego de
-comandos para CI.
+Los comandos son **exactamente** los que declara
+[`.github/framework.yml`](.github/framework.yml). No hay un segundo juego de comandos para CI, y
+desde que el perfil alimenta también la ruta del pull request tampoco hay un segundo **sitio**
+donde escribirlos: antes estos siete comandos estaban aquí, en el perfil y en el `with:` de
+`ci.yml` a la vez.
 
 ### Contenedor
 
