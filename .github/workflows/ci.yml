@@ -25,24 +25,16 @@ jobs:
     permissions:
       contents: read
     with:
-      runtime: python
-      runtime-version: '3.12'
-      working-directory: '.'
-      # Los dos ficheros, no solo el de desarrollo: asi el log del job deja
-      # constancia de que el runtime instalado es exactamente el de la imagen.
-      install-command: 'pip install -r requirements.txt -r requirements-dev.txt'
-      lint-command: 'ruff check . && ruff format --check .'
-      typecheck-command: 'mypy'
-      # Python no compila, pero compileall recorre todos los modulos y falla ante
-      # un error de sintaxis en uno que ninguna prueba importe.
-      build-command: 'python -m compileall -q src'
-      test-unit-command: 'pytest tests/unit'
-      test-integration-command: 'pytest tests/integration'
-      coverage-command: 'pytest --cov=src --cov-report=json:coverage/coverage.json tests'
-      # coverage.py escribe `totals.percent_covered`, no el `total.lines.pct` de
-      # Istanbul. El framework acepta los dos formatos desde que soporta Python.
-      coverage-path: 'coverage/coverage.json'
-      min-coverage: 80
+      # La FORMA de la aplicacion la da el perfil: el mismo fichero que ya lee
+      # el CD, de modo que el PR comprueba exactamente lo que el despliegue
+      # construye. Antes estos doce valores vivian aqui ADEMAS de en el perfil,
+      # con las cadenas copiadas y nada que las mantuviera en sintonia; cambiar
+      # un comando en un sitio y no en el otro dejaba el PR probando una cosa y
+      # el despliegue otra, sin que ningun control lo notase (D-051). El porque
+      # de cada comando se fue con el comando, al perfil.
+      profile: .github/framework.yml
+
+      # Invocacion, no forma: no describe la aplicacion.
       timeout-minutes: 15
 
   sast:
@@ -97,7 +89,8 @@ jobs:
       contents: read
       actions: read
     with:
-      exceptions-path: .security/exceptions.yml
+      # `checks.exceptions-path` del perfil. Estaba escrito aqui y alli.
+      profile: .github/framework.yml
       ci-status: ${{ needs.ci.result }}
       sast-status: ${{ needs.sast.result }}
       sca-status: ${{ needs.sca.result }}
