@@ -160,7 +160,7 @@ desde que el perfil alimenta también la ruta del pull request tampoco hay un se
 donde escribirlos: antes estos siete comandos estaban aquí, en el perfil y en el `with:` de
 `ci.yml` a la vez.
 
-Para verla sirviendo bajo su prefijo, como en el despliegue:
+Para levantar la aplicación sirviendo bajo su prefijo, como en el despliegue:
 
 ```bash
 PYTHONPATH=src BASE_PATH=/py python -m app.server
