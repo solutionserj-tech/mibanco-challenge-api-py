@@ -49,8 +49,16 @@ jobs:
       target-revision: ${{ inputs.target-revision }}
       target-image-ref: ${{ inputs.target-image-ref }}
       reason: ${{ inputs.reason }}
-      health-path: /health
-      root-path: /
+      # Las dos rutas van prefijadas, igual que en el perfil: la aplicacion monta
+      # sus rutas bajo BASE_PATH y nadie las reescribe por el camino. Con
+      # `/health` el smoke posterior al rollback daria 404 y marcaria como
+      # fallido un rollback que ha ido bien.
+      #
+      # Aqui se escriben a mano y no salen del perfil porque este workflow
+      # invoca `reusable-rollback.yml`, que no lee perfil: un rollback tiene que
+      # poder ejecutarse sobre una revision anterior cuyo perfil era otro.
+      health-path: /py/health
+      root-path: /py/
       expected-root-body: 'Hola Mibanco Challenge'
       rollout-timeout: 180s
     secrets:
