@@ -52,3 +52,29 @@ def test_la_configuracion_es_inmutable() -> None:
     config = load_config({})
     with pytest.raises(AttributeError):
         config.version = "9.9.9"  # type: ignore[misc]
+
+
+def test_sin_base_path_la_aplicacion_sirve_en_la_raiz() -> None:
+    # El caso normal: un despliegue que no se publica en publico no tiene
+    # prefijo, y el comportamiento tiene que ser exactamente el de siempre.
+    assert load_config({}).base_path == ""
+    assert load_config({"BASE_PATH": ""}).base_path == ""
+    assert load_config({"BASE_PATH": "   "}).base_path == ""
+
+
+def test_base_path_de_una_sola_barra_es_la_raiz_dicha_de_otra_forma() -> None:
+    assert load_config({"BASE_PATH": "/"}).base_path == ""
+
+
+def test_normaliza_la_barra_final_del_base_path() -> None:
+    # FastAPI rechaza un prefijo de router terminado en "/", y ademas lo
+    # duplicaria al componerlo con la ruta: "/py/" + "/" daria "/py//".
+    assert load_config({"BASE_PATH": "/py/"}).base_path == "/py"
+    assert load_config({"BASE_PATH": "/py"}).base_path == "/py"
+
+
+def test_rechaza_un_base_path_que_no_empieza_por_barra() -> None:
+    # Un prefijo relativo no significa nada en una URL, y dejarlo pasar montaria
+    # las rutas en un sitio que nadie puede pedir.
+    with pytest.raises(ValueError, match="BASE_PATH invalido"):
+        load_config({"BASE_PATH": "py"})

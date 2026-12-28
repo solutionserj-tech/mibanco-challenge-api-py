@@ -31,6 +31,7 @@ class AppConfig:
     commit_sha: str
     port: int
     greeting: str
+    base_path: str
 
 
 def _read_port(value: str | None) -> int:
@@ -45,6 +46,31 @@ def _read_port(value: str | None) -> int:
     return parsed
 
 
+def _read_base_path(value: str | None) -> str:
+    """Normaliza el prefijo bajo el que sirve la aplicacion.
+
+    Vacio significa «sirve en la raiz», que es el comportamiento de siempre y el
+    de cualquier despliegue que no se publique en publico.
+
+    Por que existe: cuando el servicio se expone por un tunel con un solo dominio
+    estatico, cada aplicacion vive bajo su propio prefijo de ruta. Y NADIE
+    reescribe esa ruta por el camino —ni el Ingress que renderiza el framework ni
+    el operador que lo traduce—, asi que lo que el cliente pide es lo que llega
+    aqui: si el publico pide ``/py/health``, esta aplicacion tiene que servir
+    ``/py/health``, no ``/health``.
+    """
+    if value is None or value.strip() == "":
+        return ""
+    text = value.strip()
+    if not text.startswith("/"):
+        raise ValueError(f'BASE_PATH invalido: "{text}". Tiene que empezar por "/" o estar vacio.')
+    # FastAPI rechaza un prefijo de router terminado en "/", y ademas duplicaria
+    # la barra al componerlo con la ruta: "/py/" + "/" daria "/py//".
+    text = text.rstrip("/")
+    # Un BASE_PATH de "/" es la raiz dicha de otra forma, no un prefijo.
+    return text
+
+
 def load_config(env: Mapping[str, str] | None = None) -> AppConfig:
     """Lee la configuración del entorno. Falla pronto ante un PORT imposible."""
     source: Mapping[str, str] = os.environ if env is None else env
@@ -57,4 +83,5 @@ def load_config(env: Mapping[str, str] | None = None) -> AppConfig:
         # fuera, un despliegue mal parametrizado incumpliría el requisito sin que
         # ningún control lo notara.
         greeting="Hola Mibanco Challenge",
+        base_path=_read_base_path(source.get("BASE_PATH")),
     )
