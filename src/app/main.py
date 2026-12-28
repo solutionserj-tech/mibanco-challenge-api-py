@@ -47,8 +47,17 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    app.include_router(root_router(cfg))
-    app.include_router(health_router(cfg))
+    # El prefijo publico, si lo hay. Las rutas se montan BAJO el, no se reescriben
+    # al entrar: lo que el cliente pide es lo que llega aqui, porque ni el Ingress
+    # que renderiza el framework ni el operador que lo traduce en un tunel tocan
+    # la ruta. Con BASE_PATH vacio -el caso normal- el prefijo es "" y esto es
+    # exactamente lo de antes.
+    #
+    # No se usa el `root_path` de FastAPI: ese parametro sirve para que la
+    # aplicacion GENERE URLs correctas detras de un proxy que SI quita el
+    # prefijo, y aqui nadie lo quita. Usarlo dejaria /py/health sin servir.
+    app.include_router(root_router(cfg), prefix=cfg.base_path)
+    app.include_router(health_router(cfg), prefix=cfg.base_path)
 
     @app.exception_handler(404)
     async def not_found(request: Request, exc: Exception) -> JSONResponse:

@@ -81,8 +81,13 @@ EXPOSE 3000
 
 # Healthcheck del contenedor. En Kubernetes mandan las sondas del Deployment,
 # pero esto hace la imagen util tambien con docker run / docker compose.
+#
+# La ruta se compone con BASE_PATH, no con /health fijo: la aplicacion monta sus
+# rutas bajo ese prefijo, asi que con BASE_PATH=/py el healthcheck tiene que
+# pedir /py/health. Dejarlo fijo marcaba el contenedor como unhealthy en el
+# unico despliegue donde el prefijo se usa, que es justamente el publico.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD ["python", "-c", "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','3000')+'/health', timeout=2).status==200 else 1)"]
+  CMD ["python", "-c", "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','3000')+os.environ.get('BASE_PATH','').rstrip('/')+'/health', timeout=2).status==200 else 1)"]
 
 # Forma exec: python queda como PID 1 y recibe SIGTERM para el apagado ordenado.
 CMD ["python", "-m", "app.server"]

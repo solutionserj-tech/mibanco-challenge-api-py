@@ -5,8 +5,20 @@ Microservicio del reto técnico Mibanco en **Python 3.12 + FastAPI**, consumidor
 
 | Endpoint | Respuesta |
 | --- | --- |
-| `GET /health` | `200` + `{"status":"ok","service":…,"version":…,"commit":…,"uptimeSeconds":…,"timestamp":…}` |
-| `GET /` | `200` + `Hola Mibanco Challenge` en `text/plain` |
+| `GET /py/health` | `200` + `{"status":"ok","service":…,"version":…,"commit":…,"uptimeSeconds":…,"timestamp":…}` |
+| `GET /py/` | `200` + `Hola Mibanco Challenge` en `text/plain` |
+
+> **Por qué `/py` y no `/`.** La aplicación monta sus rutas bajo el prefijo que le llega en
+> `BASE_PATH`, y el despliegue le pasa `/py`. Sin esa variable sirve en la raíz, que es lo que hace
+> en local y en cualquier entorno que no se publique hacia fuera.
+>
+> El prefijo existe porque las dos aplicaciones del reto se publican por un túnel cuyo plan gratuito
+> da **un solo dominio estático**: se reparten por ruta, no por host. Y **nadie reescribe esa ruta**
+> por el camino —ni el `Ingress` que renderiza el framework ni el operador que lo traduce—, así que
+> lo que el cliente pide es lo que llega aquí. Si la aplicación sirviera en `/health` mientras el
+> público pide `/py/health`, la sonda de Kubernetes acertaría, el rollout terminaría en verde y el
+> 404 solo aparecería pidiendo la URL pública a mano. Por eso el framework rechaza el perfil si las
+> rutas no cuelgan del prefijo (D-059).
 
 Es el **segundo consumidor** del framework. El primero,
 [`mibanco-challenge-api`](https://github.com/solutionserj-tech/mibanco-challenge-api), es Node +
@@ -98,9 +110,18 @@ al namespace) sí se reutilizan.
 | `AKS_RESOURCE_GROUP` | resource group del clúster | `cd.yml`, `rollback.yml` |
 | `AKS_NAMESPACE` | namespace destino | `cd.yml`, `rollback.yml` |
 | `DEPLOY_ENVIRONMENT` | nombre del Environment protegido | `cd.yml`, `rollback.yml` |
+| `PUBLIC_HOST` | host público por el que se publica; vacío no publica nada | `cd.yml` |
+| `INGRESS_CLASS` | `ingressClassName` del controlador que atiende ese host | `cd.yml` |
 
-Los cinco valores son **los mismos** que en el consumidor de Node, salvo que se decida separar el
-namespace.
+`PUBLIC_HOST` e `INGRESS_CLASS` son opcionales: vacías, no se renderiza ningún `Ingress` y el
+`Service` se queda `ClusterIP`, que es el comportamiento por defecto. Van en variables y no en el
+perfil porque son **coordenadas**: el mismo commit se despliega en dos sitios con hosts distintos, y
+cambiar de mecanismo no debería tocar un fichero versionado junto al código (D-057).
+
+De las siete, `ACR_NAME`, `AKS_CLUSTER` y `AKS_RESOURCE_GROUP` son **las mismas** que en el
+consumidor de Node: comparten registro y clúster. `AKS_NAMESPACE` **no**, y eso es deliberado: cada
+consumidor despliega en el suyo, porque su permiso de escritura está acotado a ese namespace y
+compartirlo dejaba que el CD de un repositorio borrase lo que despliega el de al lado (D-056).
 
 > **`DEPLOY_ENVIRONMENT` no es un nombre libre.** El mismo valor tiene que aparecer idéntico en tres
 > sitios: esta variable, el nombre del Environment en `Settings → Environments` **de este repositorio**
@@ -128,8 +149,8 @@ pip install -r requirements.txt -r requirements-dev.txt
 ruff check . && ruff format --check .   # lint y formato
 mypy                                     # tipos, en modo strict
 python -m compileall -q src              # "build": falla ante sintaxis rota
-pytest tests/unit                        # 14 pruebas unitarias
-pytest tests/integration                 # 4 pruebas sobre la app HTTP real
+pytest tests/unit                        # 18 pruebas unitarias
+pytest tests/integration                 # 11 pruebas sobre la app HTTP real
 pytest --cov=src --cov-report=json:coverage/coverage.json tests
 ```
 
@@ -138,6 +159,14 @@ Los comandos son **exactamente** los que declara
 desde que el perfil alimenta también la ruta del pull request tampoco hay un segundo **sitio**
 donde escribirlos: antes estos siete comandos estaban aquí, en el perfil y en el `with:` de
 `ci.yml` a la vez.
+
+Para levantar la aplicación sirviendo bajo su prefijo, como en el despliegue:
+
+```bash
+PYTHONPATH=src BASE_PATH=/py python -m app.server
+curl -s localhost:3000/py/
+curl -s localhost:3000/health   # 404: el prefijo es real, no decorativo
+```
 
 ### Contenedor
 

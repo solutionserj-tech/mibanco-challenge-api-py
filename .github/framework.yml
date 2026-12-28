@@ -59,9 +59,23 @@ service:
   container-port: 3000
   name: mibanco-api-py
   port: 80
-  health-path: /health
-  root-path: /
+
+  # Las tres rutas cuelgan del prefijo publico, y eso NO es cosmetica: nadie
+  # reescribe la ruta entre el cliente y el contenedor -ni el Ingress que
+  # renderiza el framework ni el operador que lo traduce en un tunel-, asi que
+  # lo que se pide es lo que llega. La aplicacion monta sus rutas bajo
+  # `BASE_PATH`, que es el mismo valor, y `resolve-profile` rechaza el perfil si
+  # alguna de estas dos no cuelga de `public-path` (D-059).
+  health-path: /py/health
+  root-path: /py/
   expected-root-body: Hola Mibanco Challenge
+
+  # QUE se expone. El host y el controlador -CON QUE- los pone el despliegue
+  # desde `vars` del repositorio, no este fichero (D-057).
+  #
+  # El prefijo existe porque el plan gratuito del tunel da un solo dominio
+  # estatico para las dos aplicaciones: se reparten por ruta, no por host.
+  public-path: /py
 
 resources:
   replicas: 2
@@ -77,6 +91,9 @@ deployment:
   rollback-on-failure: true
   env:
     SERVICE_NAME: mibanco-challenge-api-py
+    # El prefijo bajo el que la aplicacion monta sus rutas. Tiene que ser el
+    # mismo `service.public-path` de arriba; vacio sirve en la raiz.
+    BASE_PATH: /py
 
 checks:
   min-coverage: 80
@@ -89,6 +106,10 @@ checks:
     enabled: true
     env:
       SERVICE_NAME: mibanco-challenge-api-py
+      # Sin esto el smoke levanta la imagen sirviendo en la raiz y luego pide
+      # `/py/health`: 404, y el release se cae por una diferencia de
+      # configuracion entre la prueba y el despliegue.
+      BASE_PATH: /py
 
   # Baseline pasivo de OWASP ZAP contra esta misma imagen, antes de publicarla,
   # de modo que un hallazgo impide que salga. ZAP corre con -I y no decide; el

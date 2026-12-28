@@ -58,6 +58,15 @@ jobs:
       resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
       namespace: ${{ vars.AKS_NAMESPACE }}
       deployment-name: mibanco-api-py
+
+      # CON QUE se publica. El perfil ya dice QUE se expone -`service.public-path`-;
+      # esto es el otro lado: el host y el controlador que lo traducen en una URL.
+      # Van aqui y no en el perfil porque el mismo commit se despliega en dos
+      # sitios con hosts distintos, y porque cambiar de mecanismo -de un tunel a
+      # un Ingress de verdad- no deberia tocar un fichero versionado junto al
+      # codigo. Vacios no publican nada: el Service se queda ClusterIP.
+      public-host: ${{ vars.PUBLIC_HOST }}
+      ingress-class: ${{ vars.INGRESS_CLASS }}
     secrets:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}

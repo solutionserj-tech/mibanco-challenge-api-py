@@ -64,3 +64,55 @@ def test_no_se_publica_el_esquema_openapi() -> None:
     # necesita interfaz de exploracion y publicarla regala informacion.
     assert CLIENT.get("/openapi.json").status_code == 404
     assert CLIENT.get("/docs").status_code == 404
+
+
+# --- La aplicacion sirve BAJO su prefijo publico ----------------------------
+#
+# Cuando el servicio se expone por un tunel con un solo dominio estatico, cada
+# aplicacion vive bajo su propio prefijo. Nadie reescribe la ruta por el camino:
+# ni el Ingress que renderiza el framework, ni el operador que lo traduce. Asi
+# que lo que el cliente pide es lo que llega aqui.
+
+CLIENT_CON_PREFIJO = TestClient(
+    create_app(
+        load_config({"APP_VERSION": "1.0.0", "COMMIT_SHA": "integration", "BASE_PATH": "/py"})
+    )
+)
+
+
+def test_con_prefijo_las_dos_rutas_responden_bajo_el() -> None:
+    assert CLIENT_CON_PREFIJO.get("/py/health").status_code == 200
+    raiz = CLIENT_CON_PREFIJO.get("/py/")
+    assert raiz.status_code == 200
+    assert raiz.text == "Hola Mibanco Challenge"
+
+
+def test_con_prefijo_la_ruta_sin_prefijar_deja_de_existir() -> None:
+    # Esto es lo que hace que el prefijo sea real y no decorativo. Si /health
+    # siguiera respondiendo, la sonda de Kubernetes acertaria apuntando al sitio
+    # equivocado y el 404 del publico no lo veria nadie.
+    assert CLIENT_CON_PREFIJO.get("/health").status_code == 404
+    assert CLIENT_CON_PREFIJO.get("/").status_code == 404
+
+
+def test_el_prefijo_sin_barra_final_redirige_a_la_forma_canonica() -> None:
+    # La ruta del Ingress es `/py` y la aplicacion sirve `/py/`. Starlette
+    # resuelve la diferencia con un 307, que es comportamiento estandar y no hay
+    # que apagarlo: el smoke test del framework pide `/py/` directamente y el
+    # publico que escriba `/py` llega igual.
+    sin_barra = CLIENT_CON_PREFIJO.get("/py", follow_redirects=False)
+    assert sin_barra.status_code == 307
+    assert CLIENT_CON_PREFIJO.get("/py").status_code == 200
+
+
+def test_el_404_con_prefijo_sigue_informando_la_ruta_pedida() -> None:
+    response = CLIENT_CON_PREFIJO.get("/py/no-existe")
+    assert response.status_code == 404
+    assert response.json() == {"error": "not_found", "path": "/py/no-existe"}
+
+
+def test_las_cabeceras_de_seguridad_cubren_tambien_las_rutas_prefijadas() -> None:
+    response = CLIENT_CON_PREFIJO.get("/py/health")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["cache-control"] == "no-store"
